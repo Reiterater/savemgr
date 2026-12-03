@@ -7,10 +7,13 @@ public class SaveMgr {
     static final int CALL = -10;
     static final int HOLD_MS = 700;
     static boolean open;
+    static boolean callHeld;
     static int sel;
     static String msg = "";
     static Timer timer;
     static Canvas cv;
+    static Graphics pg;
+    static int pw, ph;
 
     static final String[] ITEMS = {
         "Save 1", "Load 1", "Save 2", "Load 2", "Close" };
@@ -18,24 +21,45 @@ public class SaveMgr {
     static final String[] STORES = {
         "SDBPLAYER", "SDBWORLD", "SDFPLAYER", "SDFWORLD" };
 
+    // вызывается в начале paint игры
+    public static void pre(Graphics g, Canvas c) {
+        pg = g; cv = c; pw = c.getWidth(); ph = c.getHeight();
+    }
+
+    // вызывается в конце paint игры
+    public static void post() {
+        if (pg != null) paint(pg, pw, ph);
+    }
+
+    // true = событие поглощено
     public static boolean key(Canvas c, int k, boolean down) {
         cv = c;
         if (!open) {
             if (k == CALL) {
                 if (down) {
+                    callHeld = true;
                     cancel();
                     timer = new Timer();
                     timer.schedule(new TimerTask() {
                         public void run() {
+                            if (!callHeld) return;
                             open = true; sel = 0; msg = "";
                             cv.repaint();
                         }
                     }, HOLD_MS);
-                } else cancel();
+                } else {
+                    callHeld = false;
+                    cancel();
+                }
             }
             return false;
         }
-        if (!down) return true;
+        if (!down) {
+            // отпускание клавиши вызова после открытия меню отдаём игре,
+            // чтобы у неё не осталось "зажатой" клавиши
+            if (k == CALL && callHeld) { callHeld = false; return false; }
+            return true;
+        }
         int ga = c.getGameAction(k);
         if (ga == Canvas.UP || k == -1) sel = (sel + ITEMS.length - 1) % ITEMS.length;
         else if (ga == Canvas.DOWN || k == -2) sel = (sel + 1) % ITEMS.length;
@@ -60,6 +84,7 @@ public class SaveMgr {
 
     public static void paint(Graphics g, int w, int h) {
         if (!open) return;
+        g.setClip(0, 0, w, h);
         g.setColor(0x000000);
         g.fillRect(10, 10, w - 20, ITEMS.length * 16 + 30);
         for (int i = 0; i < ITEMS.length; i++) {
